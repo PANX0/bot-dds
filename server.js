@@ -30,10 +30,10 @@ const BOSS_UTC_MINUTE = 30;
 // Alertas: minutos antes del boss
 const ALERTS_BEFORE = [20, 10, 5];
 
-// Recordatorio jueves (Jueves 20:00 CLT = Jueves 23:00 UTC)
-const JUEVES_UTC_DAY  = 4;   // 4 = Jueves UTC
-const JUEVES_UTC_HOUR = 23;
-const JUEVES_UTC_MIN  = 0;
+// Recordatorio viernes (Viernes 20:00 CLT = Viernes 23:00 UTC)
+const VIERNES_UTC_DAY  = 5;   // 5 = Viernes UTC
+const VIERNES_UTC_HOUR = 23;
+const VIERNES_UTC_MIN  = 0;
 
 // ── Cliente Discord ──────────────────────────────────────────────
 const client = new Client({
@@ -96,16 +96,16 @@ setInterval(async () => {
     }
   }
 
-  // ── Recordatorio jueves 20:00 CLT ────────────────────────────
-  const keyJueves = `${weekKey}-jueves`;
+  // ── Recordatorio viernes 20:00 CLT ───────────────────────────
+  const keyViernes = `${weekKey}-viernes`;
   if (
-    utcDay  === JUEVES_UTC_DAY  &&
-    utcHour === JUEVES_UTC_HOUR &&
-    utcMin  === JUEVES_UTC_MIN  &&
-    !alertaEnviada.has(keyJueves)
+    utcDay  === VIERNES_UTC_DAY  &&
+    utcHour === VIERNES_UTC_HOUR &&
+    utcMin  === VIERNES_UTC_MIN  &&
+    !alertaEnviada.has(keyViernes)
   ) {
-    alertaEnviada.add(keyJueves);
-    await enviarRecordatorioJueves();
+    alertaEnviada.add(keyViernes);
+    await enviarRecordatorioViernes();
   }
 
 }, 30_000); // revisar cada 30 segundos
@@ -123,14 +123,14 @@ async function enviarAlerta(minBefore) {
       .setFooter({ text: 'Black Desert Online • Boss Semanal' })
       .setTimestamp();
 
-    await channel.send({ content: '@everyone', embeds: [embed] });
+    await channel.send({ content: `<@&${GREMIO_ROL_ID}>`, embeds: [embed] });
     console.log(`🔔 Alerta enviada: ${minBefore} minutos antes`);
   } catch (err) {
     console.error('Error enviando alerta:', err.message);
   }
 }
 
-async function enviarRecordatorioJueves() {
+async function enviarRecordatorioViernes() {
   try {
     const channel = await client.channels.fetch(ALERT_CHANNEL_ID);
     const bossTs  = getNextBossTimestamp();
@@ -148,9 +148,9 @@ async function enviarRecordatorioJueves() {
       .setTimestamp();
 
     await channel.send({ content: `<@&${GREMIO_ROL_ID}>`, embeds: [embed] });
-    console.log('📅 Recordatorio de jueves enviado');
+    console.log('📅 Recordatorio de viernes enviado');
   } catch (err) {
-    console.error('Error enviando recordatorio jueves:', err.message);
+    console.error('Error enviando recordatorio viernes:', err.message);
   }
 }
 
