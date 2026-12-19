@@ -1,12 +1,23 @@
-# Bot de Discord: no expone HTTP, solo mantiene una conexión permanente.
-# El nombre de la app (app = "...") lo agrega `fly launch` al configurarla.
-primary_region = "scl"
+# fly.toml app configuration file generated for bot-dds on 2026-12-19T15:56:22Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'bot-dds'
+primary_region = 'iad'
 
 [build]
-
 [env]
-  PORT = "3000"
+  PORT = '3000'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "256mb"
+  size = 'shared-cpu-1x'
+  memory = '256mb'
