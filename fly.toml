@@ -1,0 +1,12 @@
+# Bot de Discord: no expone HTTP, solo mantiene una conexión permanente.
+# El nombre de la app (app = "...") lo agrega `fly launch` al configurarla.
+primary_region = "scl"
+
+[build]
+
+[env]
+  PORT = "3000"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
