@@ -139,7 +139,7 @@ async function enviarRecordatorioJueves() {
       .setColor(0x9b59b6)
       .setTitle('📅 ¡Boss Semanal este Sábado!')
       .setDescription(
-        `<@&${GREMIO_ROL_ID}> @everyone\n\n` +
+        `<@&${GREMIO_ROL_ID}>\n\n` +
         `El Boss Semanal es el <t:${bossTs}:F>\n` +
         `Faltan: **<t:${bossTs}:R>**`
       )
@@ -147,7 +147,7 @@ async function enviarRecordatorioJueves() {
       .setFooter({ text: 'Black Desert Online • Recordatorio semanal' })
       .setTimestamp();
 
-    await channel.send({ content: `<@&${GREMIO_ROL_ID}> @everyone`, embeds: [embed] });
+    await channel.send({ content: `<@&${GREMIO_ROL_ID}>`, embeds: [embed] });
     console.log('📅 Recordatorio de jueves enviado');
   } catch (err) {
     console.error('Error enviando recordatorio jueves:', err.message);
