@@ -102,9 +102,9 @@ Environment=NODE_ENV=production
 Environment=PANEL_PORT=${PUERTO}
 Environment=BOT_SERVICE=${SERVICIO_BOT}
 Environment=SYSTEMCTL_BIN=${SYSTEMCTL_BIN}
-# Prioridad baja y tope de memoria para no afectar a Klipper
+# Prioridad baja y tope de memoria para no afectar a Klipper (el margen es para 'npm install' al actualizar)
 Nice=10
-MemoryMax=150M
+MemoryMax=350M
 # (No se usa NoNewPrivileges: el panel necesita sudo para reiniciar el bot)
 
 [Install]
@@ -113,6 +113,22 @@ EOF
 
 echo "==> Comprobando los archivos del servicio"
 sudo systemd-analyze verify "/etc/systemd/system/${SERVICIO_PANEL}.service" 2>&1 | grep -v '^$' || true
+
+# -- Actualizador antiguo (timer de la madrugada) ------------------------------
+# El panel trae su propio actualizador (pestana "Actualizaciones"). Si los dos
+# siguen activos compiten y pueden reiniciar el bot dos veces.
+if systemctl is-enabled actualizar-bot.timer >/dev/null 2>&1 || systemctl is-active actualizar-bot.timer >/dev/null 2>&1; then
+  echo
+  echo "Se encontro el actualizador antiguo (actualizar-bot.timer)."
+  echo "El panel ahora actualiza solo (a las 04:00 de Chile por defecto, configurable en la pestana Actualizaciones)."
+  read -r -p "Desactivar el actualizador antiguo para que no compitan? (S/n) " R3
+  if [[ ! "$R3" =~ ^[nN]$ ]]; then
+    sudo systemctl disable --now actualizar-bot.timer || true
+    echo "[OK] Actualizador antiguo desactivado."
+  else
+    echo "[AVISO] Quedan dos actualizadores activos. Puedes desactivar el antiguo luego con: sudo systemctl disable --now actualizar-bot.timer"
+  fi
+fi
 
 sudo systemctl daemon-reload
 sudo systemctl enable --now "$SERVICIO_PANEL"

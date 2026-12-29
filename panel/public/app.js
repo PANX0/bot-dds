@@ -26,7 +26,11 @@
       body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.errores ? j.errores.join('\n') : (j.error || `Error ${r.status}`));
+    if (!r.ok) {
+      const err = new Error(j.errores ? j.errores.join('\n') : (j.error || `Error ${r.status}`));
+      err.codigo = j.codigo;
+      throw err;
+    }
     return j;
   }
 
@@ -67,7 +71,9 @@
     document.querySelectorAll('main .panel').forEach((p) => { p.hidden = p.id !== `tab-${nombre}`; });
     if (nombre === 'estado') cargarEstado();
     if (nombre === 'logs') cargarLogs();
+    if (nombre === 'actualizaciones') cargarAct();
     programarLogs();
+    programarAct();
   }
   $('#pestanas').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-tab]');
@@ -94,6 +100,10 @@
       return;
     }
     $('#aviso-clave').hidden = e.protegido;
+    const pend = e.actualizacion ? e.actualizacion.pendientes : 0;
+    const btnAct = $('#tab-btn-act');
+    btnAct.classList.toggle('pendiente', pend > 0);
+    if (pend > 0) btnAct.dataset.n = String(pend); else delete btnAct.dataset.n;
 
     const activo = e.servicio.estado === 'active';
     const conectado = Boolean(e.bot && e.bot.conectado);
@@ -303,6 +313,159 @@
   $('#btn-logs').addEventListener('click', cargarLogs);
   $('#l-lineas').addEventListener('change', cargarLogs);
   $('#l-auto').addEventListener('change', programarLogs);
+
+  // ── Actualizaciones ────────────────────────────────────────────
+  let actEstado = null;
+  let actCaido = false;
+  let actVigilar = false;
+  let timerAct = null;
+
+  const horaCorta = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const fechaCorta = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+
+  function avisoAct(texto, tipo = '') {
+    return el('div', { class: `aviso ${tipo}` }, texto);
+  }
+
+  function pintarAct(e) {
+    actEstado = e;
+    const t = $('#act-tarjetas');
+    t.replaceChildren();
+    const alDia = e.totalPendientes === 0;
+    t.append(tarjeta('Rama', e.rama || '—', e.upstream ? `sigue a ${e.upstream}` : 'sin rama en GitHub', e.upstream ? '' : 'mal'));
+    t.append(tarjeta('Versión instalada', e.local ? e.local.corto : '—', e.local ? `${e.local.asunto} · ${fechaCorta.format(new Date(e.local.fecha))}` : ''));
+    t.append(tarjeta('En GitHub', e.remoto ? e.remoto.corto : '—', alDia ? 'Al día' : `${e.totalPendientes} cambio(s) pendiente(s)`, alDia ? 'ok' : 'alerta'));
+    t.append(tarjeta('Última búsqueda', e.revisadoEn ? (Date.now() - e.revisadoEn < 60000 ? 'Hace unos segundos' : relativo(e.revisadoEn, Date.now())) : 'Aún no', e.errorRevision || '', e.errorRevision ? 'mal' : ''));
+
+    const av = $('#act-avisos');
+    av.className = 'avisos-act';
+    av.replaceChildren();
+    if (e.timerAntiguo) av.append(avisoAct('Sigue activo el actualizador antiguo de la madrugada (actualizar-bot.timer). Desactívalo para que no compita con este: sudo systemctl disable --now actualizar-bot.timer (o vuelve a ejecutar instalar-panel.sh).'));
+    if (e.sucio) av.append(avisoAct(`Hay cambios locales sin guardar en la máquina (${e.archivosSucios.join(', ')}). Mientras existan, no se puede actualizar.`, 'mal'));
+    if (e.adelantados > 0) av.append(avisoAct(`La máquina tiene ${e.adelantados} cambio(s) propio(s) que no están en GitHub. No se puede actualizar sin pisarlos.`, 'mal'));
+    if (e.imprimiendo) av.append(avisoAct('La impresora está imprimiendo: la actualización automática espera a que termine.'));
+    if (e.fallido) av.append(avisoAct(`La versión ${e.fallido.sha} de GitHub ya falló antes (${e.fallido.motivo}). La actualización automática la omite hasta que haya una corrección.`, 'mal'));
+    if (e.error) av.append(avisoAct(e.error, 'mal'));
+
+    const lista = $('#act-pendientes');
+    lista.replaceChildren();
+    if (!e.pendientes.length) lista.append(el('li', {}, 'No hay cambios pendientes'));
+    for (const c of e.pendientes) {
+      lista.append(el('li', { class: 'commit' }, el('code', {}, c.corto), el('span', { class: 'asunto' }, c.asunto), el('span', { class: 'suave' }, `${c.autor} · ${fechaCorta.format(new Date(c.fecha))}`)));
+    }
+    if (e.totalPendientes > e.pendientes.length) lista.append(el('li', {}, `… y ${e.totalPendientes - e.pendientes.length} más`));
+
+    const prog = $('#act-progreso');
+    prog.hidden = !e.pasos.length;
+    $('#act-pasos').replaceChildren(...e.pasos.map((p) => el('li', { class: p.estado }, el('span', { class: 'h' }, horaCorta.format(new Date(p.t))), p.texto)));
+
+    const u = $('#act-ultimo');
+    u.replaceChildren();
+    if (!e.ultimo) {
+      u.append(el('div', { class: 't' }, 'Todavía no se ha actualizado desde el panel'));
+    } else {
+      const x = e.ultimo;
+      const titulo = x.omitido ? 'Omitida' : (x.ok ? 'Correcta' : (x.revertido ? 'Falló y se revirtió' : 'Falló'));
+      u.append(el('div', { class: 't' }, `${fechaChile(x.fin)} · ${x.origen === 'auto' ? 'automática' : (x.origen === 'rama' ? 'cambio de rama' : 'manual')}`));
+      u.append(el('div', { class: `v ${x.ok ? 'ok' : 'mal'}` }, titulo));
+      u.append(el('div', { class: 's' }, `${x.desde || '?'} → ${x.hasta || '?'}${x.rama ? ` (${x.rama})` : ''}${x.motivo ? ` · ${x.motivo}` : ''}`));
+      for (const a of x.advertencias || []) u.append(el('div', { class: 's' }, `⚠ ${a}`));
+    }
+
+    $('#act-auto').checked = e.auto;
+    if (document.activeElement !== $('#act-hora')) $('#act-hora').value = e.hora || '04:00';
+    const sel = $('#act-rama');
+    if (document.activeElement !== sel) {
+      sel.replaceChildren(...e.ramas.map((r) => el('option', { value: r }, r === e.rama ? `${r} (actual)` : r)));
+      sel.value = e.rama;
+    }
+
+    $('#act-aplicar').disabled = e.enCurso || alDia || e.sucio || e.adelantados > 0 || !e.upstream;
+    $('#act-buscar').disabled = e.enCurso;
+    $('#act-cambiar-rama').disabled = e.enCurso;
+  }
+
+  async function cargarAct() {
+    let e;
+    try {
+      e = await api('GET', '/api/actualizacion');
+    } catch {
+      if (actVigilar) actCaido = true; // el panel se está reiniciando: al volver, se recarga la página
+      programarAct();
+      return;
+    }
+    if (actCaido) { location.reload(); return; }
+    pintarAct(e);
+    const reciente = e.ultimo && e.ultimo.reinicioPanel && Date.now() - e.ultimo.fin < 90000;
+    actVigilar = e.enCurso || Boolean(reciente);
+    programarAct();
+  }
+
+  function programarAct() {
+    clearTimeout(timerAct);
+    if (pestanaActual !== 'actualizaciones') return;
+    timerAct = setTimeout(cargarAct, actVigilar ? 1500 : 15000);
+  }
+
+  async function lanzarAct(url, cuerpo, mensaje) {
+    try {
+      const r = await api('POST', url, cuerpo);
+      aviso(mensaje(r));
+      actVigilar = true;
+      cargarAct();
+    } catch (err) {
+      if (err.codigo === 'imprimiendo' && confirm(`${err.message}\n\n¿Actualizar de todos modos?`)) {
+        return lanzarAct(url, { ...cuerpo, forzar: true }, mensaje);
+      }
+      aviso(err.message, 'mal');
+    }
+  }
+
+  $('#act-buscar').addEventListener('click', async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      const r = await api('POST', '/api/actualizacion/buscar', {});
+      pintarAct({ ...actEstado, ...r });
+      aviso(r.totalPendientes ? `Hay ${r.totalPendientes} cambio(s) nuevo(s) en GitHub` : 'Todo está al día');
+      cargarAct();
+    } catch (err) {
+      aviso(err.message, 'mal');
+    } finally {
+      b.disabled = false;
+    }
+  });
+
+  $('#act-aplicar').addEventListener('click', () => {
+    const e = actEstado;
+    if (!e || !confirm(`Se actualizará de ${e.local.corto} a ${e.remoto.corto}. Si hace falta, se reiniciarán el bot y el panel (el panel se recarga solo). Si algo falla, vuelve a la versión anterior.\n\n¿Continuar?`)) return;
+    lanzarAct('/api/actualizacion/aplicar', {}, (r) => `Actualizando a ${r.hasta}…`);
+  });
+
+  $('#act-cambiar-rama').addEventListener('click', () => {
+    const rama = $('#act-rama').value;
+    if (!actEstado || rama === actEstado.rama) return aviso('Ya estás en esa rama');
+    if (!confirm(`Se cambiará el repositorio de la máquina a la rama "${rama}" y se reiniciarán el bot y el panel si hace falta. ¿Continuar?`)) return;
+    lanzarAct('/api/actualizacion/rama', { rama }, (r) => `Cambiando a la rama ${r.rama}…`);
+  });
+
+  $('#act-guardar').addEventListener('click', async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      // Se parte de la configuración guardada para no grabar ediciones a medias de otras pestañas
+      const fresca = (await api('GET', '/api/config')).config;
+      fresca.actualizacion = { auto: $('#act-auto').checked, hora: $('#act-hora').value };
+      const r = await api('PUT', '/api/config', fresca);
+      cfg.actualizacion = r.config.actualizacion;
+      aviso('Actualización automática guardada');
+      cargarAct();
+    } catch (err) {
+      aviso(err.message, 'mal');
+    } finally {
+      b.disabled = false;
+    }
+  });
 
   // ── Inicio ─────────────────────────────────────────────────────
   async function iniciar() {

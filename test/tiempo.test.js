@@ -52,3 +52,17 @@ test('proximaOcurrencia: cambio de hora (primer sábado de abril 2026 y septiemb
 test('hora inválida lanza error', () => {
   assert.throws(() => proximaOcurrencia(6, '25:00', Date.now()));
 });
+
+test('proximaDiaria: la proxima vez que es una hora, cualquier dia (con horario de verano e invierno)', () => {
+  const { proximaDiaria, partesLocales } = require('../lib/tiempo');
+  // 04:30 en Chile (verano, UTC-3): lo siguiente a las 04:00 es manana
+  const manana = proximaDiaria('04:00', Date.parse('2026-12-29T07:30:00Z'));
+  assert.deepEqual([partesLocales(manana).day, partesLocales(manana).hour, partesLocales(manana).minute], [30, 4, 0]);
+  // 02:00 en Chile: lo siguiente es hoy mismo
+  const hoy = proximaDiaria('04:00', Date.parse('2026-12-29T05:00:00Z'));
+  assert.equal(partesLocales(hoy).day, 29);
+  // en invierno (UTC-4) tambien cae a las 04:00 de Chile
+  const inv = proximaDiaria('04:00', Date.parse('2026-07-10T00:00:00Z'));
+  assert.equal(partesLocales(inv).hour, 4);
+  assert.equal(inv, Date.parse('2026-07-10T08:00:00Z'));
+});

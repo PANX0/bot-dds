@@ -1,6 +1,10 @@
 // Prueba el server.js real del bot reemplazando discord.js por una versión falsa,
 // para comprobar que todo está bien conectado (eventos, comandos, API interna, envío al canal).
 
+// Los console.log del codigo bajo prueba se mandan a stderr: en stdout se mezclan con los mensajes
+// internos del ejecutor de pruebas de Node y, a veces, lo corrompen ("Unable to deserialize cloned data").
+console.log = (...a) => console.error(...a);
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

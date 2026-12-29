@@ -22,6 +22,7 @@
     <button data-tab="avisos">Avisos</button>
     <button data-tab="mensajes">Mensajes</button>
     <button data-tab="enviar">Enviar</button>
+    <button data-tab="actualizaciones" id="tab-btn-act">Actualizaciones</button>
     <button data-tab="logs">Registro</button>
   </nav>
 
@@ -93,6 +94,43 @@
       </div>
       <div class="acciones"><button id="btn-enviar" class="primario">Enviar ahora</button></div>
       <p class="nota">El mensaje se publica de inmediato en el canal configurado. Solo se puede mencionar al rol del gremio.</p>
+    </section>
+
+    <!-- ACTUALIZACIONES -->
+    <section id="tab-actualizaciones" class="panel" hidden>
+      <div class="rejilla" id="act-tarjetas"></div>
+      <div id="act-avisos"></div>
+
+      <div class="acciones">
+        <button id="act-buscar" class="secundario">Buscar actualizaciones</button>
+        <button id="act-aplicar" class="primario" disabled>Actualizar ahora</button>
+      </div>
+
+      <h2>Cambios pendientes en GitHub</h2>
+      <ul id="act-pendientes" class="lista"></ul>
+
+      <div id="act-progreso" hidden>
+        <h2>Progreso</h2>
+        <ol id="act-pasos" class="pasos"></ol>
+      </div>
+
+      <h2>Última actualización</h2>
+      <div id="act-ultimo" class="tarjeta"></div>
+
+      <h2>Actualización automática</h2>
+      <label class="check"><input type="checkbox" id="act-auto"> Buscar y aplicar cambios solos, cada día a esta hora</label>
+      <div class="campos">
+        <label>Hora (Chile)<input type="time" id="act-hora"></label>
+      </div>
+      <div class="acciones"><button id="act-guardar" class="secundario">Guardar</button></div>
+      <p class="nota">Si hay cambios nuevos, se descargan, se verifican y se reinician el bot y el panel solo si hace falta. Si algo falla, vuelve solo a la versión anterior y no reintenta esa misma versión. No actualiza mientras la impresora esté imprimiendo.</p>
+
+      <h2>Rama del repositorio</h2>
+      <div class="acciones">
+        <select id="act-rama"></select>
+        <button id="act-cambiar-rama" class="secundario">Cambiar a esa rama</button>
+      </div>
+      <p class="nota">La máquina sigue los cambios de la rama indicada arriba. Úsalo, por ejemplo, para pasar de <code>panel-web</code> a <code>main</code> cuando se junten.</p>
     </section>
 
     <!-- LOGS -->

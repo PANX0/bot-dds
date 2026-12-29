@@ -13,7 +13,7 @@ Bot de Discord para el gremio de Black Desert Online, con un panel web para admi
 | Carpeta o archivo | Para qué sirve |
 | --- | --- |
 | `server.js` | El bot: conexión a Discord y comandos |
-| `lib/` | Horarios, configuración, mensajes, programador de avisos y API interna del bot |
+| `lib/` | Horarios, configuración, mensajes, programador de avisos, API interna del bot y actualizador |
 | `panel/` | El panel web (servidor Express y pantalla) |
 | `data/` | Configuración (`config.json`) y avisos ya enviados (`estado.json`). No se sube a GitHub |
 | `test/` | Pruebas automáticas (`npm test`) |
@@ -38,6 +38,19 @@ Luego se abre `http://IP-DE-LA-MAQUINA:8080`.
 - Sin contraseña, cualquier equipo de la red local puede usarlo. Para protegerlo, agrega `PANEL_PASSWORD=tu_clave` al `.env` y reinicia el servicio del panel.
 - Los cambios de configuración se aplican solos en unos segundos, sin reiniciar el bot.
 
+## Actualizaciones desde el panel
+
+La pestaña **Actualizaciones** sigue los cambios del repositorio en GitHub y actualiza el panel y el bot juntos:
+
+- Busca cambios cada 30 minutos y muestra cuáles hay pendientes (versión instalada, versión en GitHub y lista de cambios).
+- **Actualizar ahora**, o automático cada día a la hora elegida (por defecto 04:00, hora de Chile). Si la máquina estaba apagada a esa hora, lo hace al encenderse, dentro de las 3 horas siguientes.
+- Pasos: descarga solo cambios que avanzan la rama (`git merge --ff-only`), instala dependencias si cambió `package.json`, revisa la sintaxis de los archivos nuevos, comprueba que el panel nuevo carga, reinicia el bot si cambió su código (y espera a que se conecte a Discord) y por último se reinicia a sí mismo; la pantalla se recarga sola.
+- **Si algo falla, vuelve a la versión anterior** (código, dependencias y bot) y no reintenta esa misma versión hasta que haya una corrección.
+- No actualiza si la máquina tiene cambios sin guardar o cambios propios que no están en GitHub, y espera si Klipper está imprimiendo (se puede forzar a mano).
+- Permite cambiar la rama que sigue la máquina (por ejemplo de `panel-web` a `main`).
+- Reemplaza al actualizador antiguo de la madrugada (`actualizar-bot.timer`); `instalar-panel.sh` ofrece desactivarlo.
+- El panel no necesita permisos nuevos: reutiliza la regla de `sudo` que solo permite reiniciar el servicio del bot. Si cambia `instalar-panel.sh`, el panel avisa para volver a ejecutarlo.
+
 ## Variables de entorno
 
 | Variable | Qué hace | Por defecto |
@@ -47,6 +60,8 @@ Luego se abre `http://IP-DE-LA-MAQUINA:8080`.
 | `PANEL_PORT` | Puerto del panel | `8080` |
 | `BOT_API_PORT` | Puerto de la API interna del bot | `3001` |
 | `BOT_SERVICE` | Nombre del servicio systemd del bot | `discord-bot` |
+| `REPO_DIR` | Repositorio git que actualiza el panel | la carpeta del proyecto |
+| `MOONRAKER_PORT` | Puerto de Moonraker (para no actualizar mientras se imprime) | `7125` |
 
 ## Pruebas
 

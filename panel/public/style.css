@@ -129,6 +129,26 @@ code { background: var(--fondo); border: 1px solid var(--borde); border-radius: 
 .toast.ok { border-color: var(--ok); } .toast.mal { border-color: var(--mal); }
 .toast[hidden] { display: none; }
 
+.pestanas button.pendiente::after {
+  content: attr(data-n); margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: var(--alerta); color: #111;
+}
+.avisos-act { display: grid; gap: 8px; margin-top: 12px; }
+.avisos-act .aviso { margin: 0; width: auto; max-width: none; }
+.avisos-act .aviso.mal { border-color: var(--mal); color: var(--mal); }
+.lista .commit { display: flex; gap: 10px; flex-wrap: nowrap; align-items: baseline; }
+.lista .commit code { flex: none; }
+.lista .commit .asunto { flex: 1; overflow-wrap: anywhere; }
+.lista .commit .suave { flex: none; font-size: 13px; }
+.pasos { list-style: none; margin: 0; padding: 10px 14px; background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; font-size: 14px; }
+.pasos li { padding: 3px 0 3px 22px; position: relative; overflow-wrap: anywhere; }
+.pasos li::before { content: "\2022"; position: absolute; left: 4px; color: var(--suave); }
+.pasos li.ok::before { content: "\2713"; color: var(--ok); font-weight: 700; }
+.pasos li.mal::before { content: "\2715"; color: var(--mal); font-weight: 700; }
+.pasos li.mal { color: var(--mal); }
+.pasos li .h { color: var(--suave); font-size: 12px; margin-right: 8px; }
+#act-ultimo .v { font-size: 16px; }
+
 @media (max-width: 520px) {
   main { padding: 4px 12px 40px; }
   .barra { padding: 12px; }

@@ -7,6 +7,8 @@
 //   BOT_API_PORT    puerto de la API interna del bot (3001)
 //   BOT_SERVICE     nombre del servicio systemd del bot (discord-bot)
 //   SYSTEMCTL_BIN   ruta absoluta de systemctl (/usr/bin/systemctl)
+//   REPO_DIR        carpeta del repositorio git que actualiza el panel (la carpeta del bot)
+//   MOONRAKER_PORT  puerto de Moonraker, para no actualizar mientras la impresora imprime (7125)
 
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -17,6 +19,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const config = require('../lib/config');
 const { DIAS, ZONA } = require('../lib/tiempo');
+const { crearActualizador, RE_RAMA } = require('../lib/actualizador');
 
 const PORT = Number(process.env.PANEL_PORT || 8080);
 const HOST = process.env.PANEL_HOST || '0.0.0.0';
@@ -24,6 +27,8 @@ const BOT_API = `http://127.0.0.1:${process.env.BOT_API_PORT || 3001}`;
 const SERVICIO = process.env.BOT_SERVICE || 'discord-bot';
 const SYSTEMCTL = process.env.SYSTEMCTL_BIN || '/usr/bin/systemctl';
 const CLAVE = process.env.PANEL_PASSWORD || '';
+const REPO_DIR = process.env.REPO_DIR || path.join(__dirname, '..');
+const MOONRAKER = `http://127.0.0.1:${process.env.MOONRAKER_PORT || 7125}`;
 
 if (!/^[A-Za-z0-9_.@-]+$/.test(SERVICIO)) {
   console.error('BOT_SERVICE tiene caracteres no permitidos');
@@ -117,6 +122,49 @@ async function llamarBot(ruta, opciones = {}) {
   return { status: r.status, cuerpo };
 }
 
+async function reiniciarBot() {
+  const r = await ejecutar('sudo', ['-n', SYSTEMCTL, 'restart', SERVICIO], { timeout: 20000 });
+  if (r.ok) return { ok: true };
+  const sinPermiso = /password|contrase|a terminal is required/i.test(r.error);
+  return {
+    ok: false,
+    error: sinPermiso
+      ? 'Falta el permiso para reiniciar. Ejecuta instalar-panel.sh en la máquina para crearlo.'
+      : (r.error || 'No se pudo reiniciar el bot'),
+  };
+}
+
+async function botListo() {
+  try {
+    const r = await llamarBot('/internal/status');
+    return r.status === 200 && Boolean(r.cuerpo && r.cuerpo.conectado);
+  } catch {
+    return false;
+  }
+}
+
+/** true si Klipper esta imprimiendo (si Moonraker no responde, se asume que no). */
+async function imprimiendo() {
+  try {
+    const r = await fetch(`${MOONRAKER}/printer/objects/query?print_stats`, { signal: AbortSignal.timeout(2500) });
+    const j = await r.json();
+    return j && j.result && j.result.status && j.result.status.print_stats && j.result.status.print_stats.state === 'printing';
+  } catch {
+    return false;
+  }
+}
+
+const actualizador = crearActualizador({
+  repoDir: REPO_DIR,
+  dataDir: path.dirname(config.ARCHIVO()),
+  getConfig: () => config.cargar(),
+  reiniciarBot,
+  botListo,
+  imprimiendo,
+  reiniciarPanel: () => (app.locals.salir || (() => process.exit(0)))(),
+});
+app.locals.actualizador = actualizador;
+
 // ── API ──────────────────────────────────────────────────────────
 app.get('/api/estado', async (req, res) => {
   const [activo, desde] = await Promise.all([
@@ -138,6 +186,7 @@ app.get('/api/estado', async (req, res) => {
     bot,
     errorBot,
     protegido: Boolean(CLAVE),
+    actualizacion: actualizador.resumen(),
   });
 });
 
@@ -159,16 +208,8 @@ app.get('/api/logs', async (req, res) => {
 });
 
 app.post('/api/reiniciar', limitar(5), async (req, res) => {
-  const r = await ejecutar('sudo', ['-n', SYSTEMCTL, 'restart', SERVICIO], { timeout: 20000 });
-  if (!r.ok) {
-    const sinPermiso = /password|contrase|a terminal is required/i.test(r.error);
-    return res.status(500).json({
-      ok: false,
-      error: sinPermiso
-        ? 'Falta el permiso para reiniciar. Ejecuta instalar-panel.sh en la máquina para crearlo.'
-        : (r.error || 'No se pudo reiniciar el bot'),
-    });
-  }
+  const r = await reiniciarBot();
+  if (!r.ok) return res.status(500).json({ ok: false, error: r.error });
   res.json({ ok: true });
 });
 
@@ -185,6 +226,38 @@ app.post('/api/enviar', limitar(10), async (req, res) => {
   }
 });
 
+// ── Actualizaciones (panel + bot, desde el repositorio de GitHub) ──
+app.get('/api/actualizacion', async (req, res) => {
+  const [est, timer, imp] = await Promise.all([
+    actualizador.estado(),
+    ejecutar(SYSTEMCTL, ['is-active', 'actualizar-bot.timer']),
+    imprimiendo(),
+  ]);
+  res.json({ ok: true, ...est, timerAntiguo: timer.salida === 'active', imprimiendo: Boolean(imp) });
+});
+
+app.post('/api/actualizacion/buscar', limitar(12), async (req, res) => {
+  const r = await actualizador.buscar();
+  if (!r.ok) return res.status(502).json({ ok: false, error: r.error });
+  res.json({ ok: true, ...r.estado });
+});
+
+function responderTrabajo(res, r) {
+  if (r.ok) return res.status(202).json(r);
+  res.status(r.error === 'Nombre de rama inválido' ? 400 : 409).json(r);
+}
+
+app.post('/api/actualizacion/aplicar', limitar(6), async (req, res) => {
+  const forzar = Boolean(req.body && req.body.forzar === true);
+  responderTrabajo(res, await actualizador.aplicar({ forzar, origen: 'manual' }));
+});
+
+app.post('/api/actualizacion/rama', limitar(6), async (req, res) => {
+  const { rama, forzar } = req.body || {};
+  if (typeof rama !== 'string' || !RE_RAMA.test(rama)) return res.status(400).json({ ok: false, error: 'Nombre de rama inválido' });
+  responderTrabajo(res, await actualizador.cambiarRama(rama, { forzar: forzar === true }));
+});
+
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'No existe' }));
 
 app.use(express.static(path.join(__dirname, 'public')));
@@ -196,6 +269,7 @@ app.use((err, req, res, next) => {
 });
 
 if (require.main === module) {
+  actualizador.iniciar();
   app.listen(PORT, HOST, () => {
     console.log(`✅ Panel en http://${HOST}:${PORT} (servicio: ${SERVICIO}${CLAVE ? ', con contraseña' : ', SIN contraseña'})`);
   });
