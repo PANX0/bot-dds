@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel del bot</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barra">
+    <h1>Panel del bot</h1>
+    <span id="pastilla" class="pastilla">Cargando…</span>
+  </header>
+
+  <div id="aviso-clave" class="aviso" hidden>
+    Este panel no tiene contraseña: cualquier equipo de tu red local puede usarlo.
+    Para protegerlo, agrega <code>PANEL_PASSWORD=tu_clave</code> al archivo <code>.env</code> y reinicia el servicio <code>discord-panel</code>.
+  </div>
+
+  <nav class="pestanas" id="pestanas">
+    <button data-tab="estado" class="activa">Estado</button>
+    <button data-tab="avisos">Avisos</button>
+    <button data-tab="mensajes">Mensajes</button>
+    <button data-tab="enviar">Enviar</button>
+    <button data-tab="logs">Registro</button>
+  </nav>
+
+  <main>
+    <!-- ESTADO -->
+    <section id="tab-estado" class="panel">
+      <div class="rejilla" id="tarjetas"></div>
+
+      <h2>Avisos programados</h2>
+      <ul id="lista-avisos" class="lista"></ul>
+
+      <div class="acciones">
+        <button id="btn-reiniciar" class="peligro">Reiniciar el bot</button>
+        <button id="btn-actualizar" class="secundario">Actualizar</button>
+      </div>
+      <p class="nota" id="error-bot"></p>
+    </section>
+
+    <!-- AVISOS -->
+    <section id="tab-avisos" class="panel" hidden>
+      <h2>Destino</h2>
+      <div class="campos">
+        <label>ID del canal de Discord<input id="f-canal" inputmode="numeric" autocomplete="off"></label>
+        <label>ID del rol a mencionar<input id="f-rol" inputmode="numeric" autocomplete="off"></label>
+      </div>
+
+      <h2>Boss semanal</h2>
+      <label class="check"><input type="checkbox" id="f-boss-activo"> Enviar avisos antes del boss</label>
+      <div class="campos">
+        <label>Día<select id="f-boss-dia"></select></label>
+        <label>Hora (Chile)<input type="time" id="f-boss-hora"></label>
+        <label>Avisar (minutos antes)<input id="f-boss-avisos" placeholder="20, 10, 5" autocomplete="off"></label>
+      </div>
+
+      <h2>Recordatorio semanal</h2>
+      <label class="check"><input type="checkbox" id="f-rec-activo"> Enviar recordatorio</label>
+      <div class="campos">
+        <label>Día<select id="f-rec-dia"></select></label>
+        <label>Hora (Chile)<input type="time" id="f-rec-hora"></label>
+      </div>
+
+      <div class="acciones"><button class="primario" data-guardar>Guardar cambios</button></div>
+      <p class="nota">Los cambios se aplican solos en unos segundos; no hace falta reiniciar el bot. Las horas siguen el horario de Chile, incluido el cambio de hora de verano.</p>
+    </section>
+
+    <!-- MENSAJES -->
+    <section id="tab-mensajes" class="panel" hidden>
+      <p class="nota">Variables disponibles: <code>{rol}</code> <code>{relativo}</code> <code>{fecha}</code> <code>{hora}</code> <code>{minutos}</code> <code>{dia}</code> <code>{horaBoss}</code>. Se puede usar <code>**negrita**</code>.</p>
+      <div id="editores-mensajes"></div>
+      <div class="acciones"><button class="primario" data-guardar>Guardar cambios</button></div>
+    </section>
+
+    <!-- ENVIAR -->
+    <section id="tab-enviar" class="panel" hidden>
+      <h2>Enviar al canal de Discord</h2>
+      <div class="campos">
+        <label>Qué enviar
+          <select id="e-tipo">
+            <option value="aviso">Aviso de prueba</option>
+            <option value="recordatorio">Recordatorio de prueba</option>
+            <option value="personalizado">Mensaje personalizado</option>
+          </select>
+        </label>
+        <label id="e-minutos-caja">Minutos que dirá el aviso<input type="number" id="e-minutos" min="1" max="720" value="10"></label>
+      </div>
+      <div id="e-personalizado" hidden>
+        <label>Mensaje<textarea id="e-texto" rows="4" maxlength="1900"></textarea></label>
+        <label class="check"><input type="checkbox" id="e-mencion"> Mencionar al rol del gremio</label>
+      </div>
+      <div class="acciones"><button id="btn-enviar" class="primario">Enviar ahora</button></div>
+      <p class="nota">El mensaje se publica de inmediato en el canal configurado. Solo se puede mencionar al rol del gremio.</p>
+    </section>
+
+    <!-- LOGS -->
+    <section id="tab-logs" class="panel" hidden>
+      <div class="acciones">
+        <select id="l-lineas">
+          <option value="100">Últimas 100 líneas</option>
+          <option value="200" selected>Últimas 200 líneas</option>
+          <option value="500">Últimas 500 líneas</option>
+        </select>
+        <button id="btn-logs" class="secundario">Actualizar</button>
+        <label class="check"><input type="checkbox" id="l-auto"> Actualizar cada 5 s</label>
+      </div>
+      <pre id="logs" class="registro">—</pre>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

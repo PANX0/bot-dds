@@ -4,7 +4,9 @@
   "description": "Bot de Discord para Black Desert Online",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "panel": "node panel/server.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "discord.js": "^14.16.3",

@@ -1,0 +1,135 @@
+:root {
+  --fondo: #0f1115;
+  --superficie: #181b22;
+  --borde: #2a2f3b;
+  --texto: #e6e9ef;
+  --suave: #8b93a3;
+  --acento: #5865f2;
+  --acento-texto: #ffffff;
+  --ok: #3ba55d;
+  --alerta: #e0a030;
+  --mal: #ed4245;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --fondo: #f4f5f8;
+    --superficie: #ffffff;
+    --borde: #d9dce4;
+    --texto: #1c2030;
+    --suave: #626b7f;
+    --ok: #2a8a4a;
+    --alerta: #a86a00;
+    --mal: #c9302c;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { color-scheme: dark light; }
+body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--texto);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.barra {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px max(16px, calc((100vw - 880px) / 2 + 16px));
+  border-bottom: 1px solid var(--borde); background: var(--superficie);
+}
+.barra h1 { margin: 0; font-size: 18px; }
+
+.pastilla {
+  padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--borde); color: var(--suave);
+}
+.pastilla.ok { color: var(--ok); border-color: var(--ok); }
+.pastilla.mal { color: var(--mal); border-color: var(--mal); }
+
+.aviso {
+  width: calc(100% - 32px); max-width: 848px; margin: 12px auto 0; padding: 10px 14px; border-radius: 8px;
+  border: 1px solid var(--alerta); color: var(--alerta); font-size: 14px;
+}
+
+.pestanas {
+  display: flex; gap: 4px; padding: 12px max(16px, calc((100vw - 880px) / 2 + 16px)) 0; overflow-x: auto;
+  border-bottom: 1px solid var(--borde);
+}
+.pestanas button {
+  background: none; border: 0; border-bottom: 2px solid transparent; color: var(--suave);
+  padding: 8px 14px; font: inherit; cursor: pointer; white-space: nowrap;
+}
+.pestanas button.activa { color: var(--texto); border-bottom-color: var(--acento); font-weight: 600; }
+.pestanas button:hover { color: var(--texto); }
+
+main { max-width: 880px; margin: 0 auto; padding: 8px 16px 48px; }
+.panel[hidden] { display: none; }
+h2 { font-size: 15px; margin: 24px 0 8px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+
+.rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
+.tarjeta {
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 12px 14px;
+}
+.tarjeta .t { font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.tarjeta .v { font-size: 18px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.tarjeta .s { font-size: 13px; color: var(--suave); margin-top: 2px; overflow-wrap: anywhere; }
+.v.ok { color: var(--ok); } .v.mal { color: var(--mal); } .v.alerta { color: var(--alerta); }
+
+.lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: 10px; background: var(--superficie); }
+.lista li { padding: 9px 14px; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lista li:last-child { border-bottom: 0; }
+.lista .suave { color: var(--suave); }
+
+.campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 8px; }
+label { display: block; font-size: 13px; color: var(--suave); }
+label input, label select, label textarea { margin-top: 4px; }
+input:not([type=checkbox]), select, textarea {
+  width: 100%; padding: 8px 10px; font: inherit; color: var(--texto);
+  background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px;
+}
+input[type=color] { padding: 2px; height: 38px; width: 120px; }
+textarea { resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.check { display: flex; align-items: center; gap: 8px; color: var(--texto); font-size: 14px; margin: 8px 0; }
+.check input { width: auto; margin: 0; }
+
+.acciones { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 18px 0 8px; }
+.acciones select { width: auto; }
+button { font: inherit; border-radius: 8px; padding: 8px 16px; cursor: pointer; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); }
+button:disabled { opacity: .5; cursor: default; }
+button.primario { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); font-weight: 600; }
+button.peligro { border-color: var(--mal); color: var(--mal); }
+button.secundario:hover, button.peligro:hover { background: var(--fondo); }
+
+.nota { color: var(--suave); font-size: 13px; margin: 8px 0; }
+code { background: var(--fondo); border: 1px solid var(--borde); border-radius: 4px; padding: 0 5px; font-size: 12.5px; }
+
+.bloque { background: var(--superficie); border: 1px solid var(--borde); border-radius: 10px; padding: 4px 14px 14px; margin: 14px 0; }
+.bloque h3 { font-size: 16px; margin: 12px 0 0; }
+.vista {
+  margin-top: 12px; padding: 10px 12px; border-left: 4px solid var(--acento);
+  background: var(--fondo); border-radius: 0 8px 8px 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.vista .vt { font-weight: 700; margin-bottom: 4px; }
+.vista .vp { color: var(--suave); font-size: 12px; margin-top: 6px; }
+.vista .mencion { color: var(--acento); background: color-mix(in srgb, var(--acento) 18%, transparent); border-radius: 3px; padding: 0 3px; }
+
+.registro {
+  background: #0b0d11; color: #cfd6e4; border: 1px solid var(--borde); border-radius: 10px;
+  padding: 12px; margin: 8px 0; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); max-width: calc(100vw - 32px);
+  padding: 10px 18px; border-radius: 8px; background: var(--superficie); border: 1px solid var(--borde);
+  box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 14px;
+}
+.toast.ok { border-color: var(--ok); } .toast.mal { border-color: var(--mal); }
+.toast[hidden] { display: none; }
+
+@media (max-width: 520px) {
+  main { padding: 4px 12px 40px; }
+  .barra { padding: 12px; }
+}
