@@ -21,6 +21,8 @@
     <button data-tab="estado" class="activa">Estado</button>
     <button data-tab="avisos">Avisos</button>
     <button data-tab="mensajes">Mensajes</button>
+    <button data-tab="bienvenida">Bienvenida</button>
+    <button data-tab="roles">Roles</button>
     <button data-tab="enviar">Enviar</button>
     <button data-tab="actualizaciones" id="tab-btn-act">Actualizaciones</button>
     <button data-tab="logs">Registro</button>
@@ -73,6 +75,59 @@
       <p class="nota">Variables disponibles: <code>{rol}</code> <code>{relativo}</code> <code>{fecha}</code> <code>{hora}</code> <code>{minutos}</code> <code>{dia}</code> <code>{horaBoss}</code>. Se puede usar <code>**negrita**</code>.</p>
       <div id="editores-mensajes"></div>
       <div class="acciones"><button class="primario" data-guardar>Guardar cambios</button></div>
+    </section>
+
+    <!-- BIENVENIDA -->
+    <section id="tab-bienvenida" class="panel" hidden>
+      <div id="bv-avisos" class="avisos-act"></div>
+      <label class="check"><input type="checkbox" id="bv-activo"> Enviar un mensaje de bienvenida privado a cada persona que entre al servidor</label>
+
+      <div class="bloque">
+        <h3>Mensaje</h3>
+        <label>Título<input id="bv-titulo" autocomplete="off"></label>
+        <label>Mensaje<textarea id="bv-descripcion" rows="9"></textarea></label>
+        <label>Texto del pie<input id="bv-pie" autocomplete="off"></label>
+        <label>Color de la barra<input type="color" id="bv-color"></label>
+        <p class="nota">Variables: <code>{usuario}</code> <code>{mencion}</code> <code>{servidor}</code> <code>{miembros}</code>. Se puede usar <code>**negrita**</code>.</p>
+        <div class="acciones"><button id="bv-restaurar" class="secundario" type="button">Restaurar saludo original</button></div>
+      </div>
+
+      <h2>Vista previa (con datos de ejemplo)</h2>
+      <div class="vista" id="bv-vista"></div>
+
+      <h2>Imagen del mensaje</h2>
+      <p class="nota">Se muestra grande al final del mensaje. PNG, JPG, GIF o WebP, hasta 8 MB. Se aplica en cuanto la subes (no hace falta guardar).</p>
+      <div class="acciones">
+        <input type="file" id="bv-archivo" accept="image/png,image/jpeg,image/gif,image/webp">
+        <button id="bv-subir" class="secundario" type="button">Subir imagen</button>
+        <button id="bv-quitar" class="peligro" type="button" hidden>Quitar imagen</button>
+      </div>
+
+      <h2>Enviar una prueba</h2>
+      <div class="campos">
+        <label>ID del usuario que recibirá la prueba<input id="bv-usuario" inputmode="numeric" autocomplete="off" placeholder="tu ID de usuario"></label>
+      </div>
+      <div class="acciones"><button id="bv-probar" class="secundario" type="button">Enviar prueba por privado</button></div>
+      <p class="nota">Para copiar tu ID: en Discord activa el modo desarrollador (Ajustes → Avanzado), clic derecho sobre tu nombre → Copiar ID de usuario. La prueba se envía aunque la bienvenida esté desactivada.</p>
+
+      <div class="acciones"><button class="primario" data-guardar>Guardar cambios</button></div>
+    </section>
+
+    <!-- ROLES -->
+    <section id="tab-roles" class="panel" hidden>
+      <div id="rl-avisos" class="avisos-act"></div>
+      <label class="check"><input type="checkbox" id="rl-activo"> Dar roles cuando alguien reacciona</label>
+      <label class="check"><input type="checkbox" id="rl-quitar"> Quitar el rol cuando la persona retira su reacción</label>
+      <p class="nota">Cada mensaje de roles es un mensaje que el bot publica en un canal, con sus emojis. Quien reacciona con un emoji recibe el rol que le asignes. Para que funcione, el rol del bot debe estar <strong>por encima</strong> de los roles que entrega y tener el permiso «Gestionar roles».</p>
+
+      <div id="rl-paneles"></div>
+      <div class="acciones">
+        <button id="rl-agregar" class="secundario" type="button">+ Agregar mensaje de roles</button>
+        <button class="primario" data-guardar>Guardar cambios</button>
+      </div>
+
+      <h2>Últimos movimientos</h2>
+      <ul id="rl-eventos" class="lista"></ul>
     </section>
 
     <!-- ENVIAR -->

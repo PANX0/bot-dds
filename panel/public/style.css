@@ -149,7 +149,18 @@ code { background: var(--fondo); border: 1px solid var(--borde); border-radius: 
 .pasos li .h { color: var(--suave); font-size: 12px; margin-right: 8px; }
 #act-ultimo .v { font-size: 16px; }
 
+.vista img { display: block; max-width: 100%; max-height: 260px; margin-top: 10px; border-radius: 8px; }
+input[type=file] { width: auto; max-width: 100%; padding: 6px; }
+.entrada { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+.entrada input, .entrada select { margin-top: 0; }
+.entrada input.emoji { text-align: center; font-size: 18px; }
+.bloque .cabecera { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bloque .estado-msg { font-size: 13px; color: var(--suave); margin: 4px 0 0; overflow-wrap: anywhere; }
+button.mini { padding: 4px 10px; font-size: 13px; }
+
 @media (max-width: 520px) {
+  .entrada { grid-template-columns: 70px 1fr; }
+  .entrada button { grid-column: 1 / -1; justify-self: start; }
   main { padding: 4px 12px 40px; }
   .barra { padding: 12px; }
 }

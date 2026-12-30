@@ -10,6 +10,7 @@
 //   REPO_DIR        carpeta del repositorio git que actualiza el panel (la carpeta del bot)
 //   MOONRAKER_PORT  puerto de Moonraker, para no actualizar mientras la impresora imprime (7125)
 
+const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
@@ -20,6 +21,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const config = require('../lib/config');
 const { DIAS, ZONA } = require('../lib/tiempo');
 const { crearActualizador, RE_RAMA } = require('../lib/actualizador');
+const { tipoDeImagen, TIPOS, MIME_PERMITIDOS, MAX_BYTES } = require('../lib/imagen');
 
 const PORT = Number(process.env.PANEL_PORT || 8080);
 const HOST = process.env.PANEL_HOST || '0.0.0.0';
@@ -90,7 +92,8 @@ app.use((req, res, next) => {
     try { host = new URL(origen).host; } catch { /* inválido */ }
     if (host !== req.headers.host) return res.status(403).json({ ok: false, error: 'Origen no permitido' });
   }
-  if (req.headers['x-panel'] !== '1' || !req.is('application/json')) {
+  const subeImagen = req.path === '/api/bienvenida/imagen' && req.is(MIME_PERMITIDOS);
+  if (req.headers['x-panel'] !== '1' || !(req.is('application/json') || subeImagen)) {
     return res.status(403).json({ ok: false, error: 'Petición no permitida' });
   }
   next();
@@ -112,11 +115,11 @@ function limitar(max) {
   };
 }
 
-async function llamarBot(ruta, opciones = {}) {
+async function llamarBot(ruta, { timeoutMs = 4000, ...opciones } = {}) {
   const r = await fetch(`${BOT_API}${ruta}`, {
     ...opciones,
     headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(4000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const cuerpo = await r.json().catch(() => ({}));
   return { status: r.status, cuerpo };
@@ -226,6 +229,93 @@ app.post('/api/enviar', limitar(10), async (req, res) => {
   }
 });
 
+// ── Bienvenida por privado y roles por reaccion ──────────────────
+const DATA_DIR_PANEL = path.dirname(config.ARCHIVO());
+
+function guardarCambio(modificar) {
+  const actual = JSON.parse(JSON.stringify(config.cargar()));
+  modificar(actual);
+  return config.guardar(actual);
+}
+
+function borrarImagenes(excepto) {
+  for (const ext of Object.keys(TIPOS)) {
+    const nombre = `bienvenida.${ext}`;
+    if (nombre === excepto) continue;
+    try { fs.unlinkSync(path.join(DATA_DIR_PANEL, nombre)); } catch { /* no existia */ }
+  }
+}
+
+/** Respuesta del bot reenviada tal cual; si no responde, error claro. */
+async function reenviarAlBot(res, ruta, cuerpo, timeoutMs) {
+  try {
+    const r = await llamarBot(ruta, { method: cuerpo === undefined ? 'GET' : 'POST', body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo), timeoutMs });
+    res.status(r.status).json(r.cuerpo);
+  } catch {
+    res.status(502).json({ ok: false, error: 'No se pudo hablar con el bot (¿está apagado o reiniciándose?)' });
+  }
+}
+
+// Roles y canales del servidor, para elegirlos en listas en vez de copiar IDs
+app.get('/api/servidor', (req, res) => reenviarAlBot(res, '/internal/servidor'));
+
+app.post('/api/bienvenida/prueba', limitar(10), (req, res) => {
+  reenviarAlBot(res, '/internal/bienvenida/prueba', { usuarioId: String((req.body && req.body.usuarioId) || '') });
+});
+
+app.get('/api/bienvenida/imagen', (req, res) => {
+  const nombre = config.cargar().bienvenida.imagen;
+  if (!nombre || !fs.existsSync(path.join(DATA_DIR_PANEL, nombre))) return res.status(404).json({ ok: false, error: 'No hay imagen' });
+  res.sendFile(nombre, { root: DATA_DIR_PANEL, dotfiles: 'deny', cacheControl: false });
+});
+
+app.post('/api/bienvenida/imagen', limitar(10), express.raw({ type: MIME_PERMITIDOS, limit: MAX_BYTES }), (req, res) => {
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length === 0) return res.status(400).json({ ok: false, error: 'No llegó ninguna imagen' });
+  const ext = tipoDeImagen(buf);
+  if (!ext) return res.status(400).json({ ok: false, error: 'El archivo no es una imagen PNG, JPG, GIF o WebP válida' });
+  const nombre = `bienvenida.${ext}`;
+  try {
+    fs.mkdirSync(DATA_DIR_PANEL, { recursive: true });
+    const tmp = path.join(DATA_DIR_PANEL, `.subida-${process.pid}.tmp`);
+    fs.writeFileSync(tmp, buf, { mode: 0o600 });
+    fs.renameSync(tmp, path.join(DATA_DIR_PANEL, nombre));
+    borrarImagenes(nombre);
+    const r = guardarCambio((c) => { c.bienvenida.imagen = nombre; });
+    if (!r.ok) return res.status(400).json({ ok: false, errores: r.errores });
+    res.json({ ok: true, imagen: nombre, bytes: buf.length, config: r.config });
+  } catch (err) {
+    console.error('No se pudo guardar la imagen:', err.message);
+    res.status(500).json({ ok: false, error: 'No se pudo guardar la imagen en la máquina' });
+  }
+});
+
+app.post('/api/bienvenida/imagen/quitar', limitar(10), (req, res) => {
+  borrarImagenes(null);
+  const r = guardarCambio((c) => { c.bienvenida.imagen = ''; });
+  if (!r.ok) return res.status(400).json({ ok: false, errores: r.errores });
+  res.json({ ok: true, config: r.config });
+});
+
+app.post('/api/roles/publicar', limitar(10), async (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const panel = config.cargar().rolesReaccion.paneles.find((p) => p.id === id);
+  if (!panel) return res.status(404).json({ ok: false, error: 'Guarda los cambios antes de publicar este mensaje' });
+  try {
+    const r = await llamarBot('/internal/roles/publicar', { method: 'POST', body: JSON.stringify(panel), timeoutMs: 60000 });
+    if (r.status === 200 && r.cuerpo.mensajeId && r.cuerpo.mensajeId !== panel.mensajeId) {
+      const g = guardarCambio((c) => {
+        const p = c.rolesReaccion.paneles.find((x) => x.id === id);
+        if (p) p.mensajeId = r.cuerpo.mensajeId;
+      });
+      if (g.ok) r.cuerpo.config = g.config;
+    }
+    res.status(r.status).json(r.cuerpo);
+  } catch {
+    res.status(502).json({ ok: false, error: 'No se pudo hablar con el bot (¿está apagado o reiniciándose?)' });
+  }
+});
+
 // ── Actualizaciones (panel + bot, desde el repositorio de GitHub) ──
 app.get('/api/actualizacion', async (req, res) => {
   const [est, timer, imp] = await Promise.all([
@@ -264,6 +354,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ ok: false, error: 'JSON inválido' });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ ok: false, error: 'El archivo es demasiado grande (máximo 8 MB)' });
   console.error('Error:', err.message);
   res.status(500).json({ ok: false, error: 'Error interno' });
 });

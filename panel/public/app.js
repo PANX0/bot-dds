@@ -72,6 +72,8 @@
     if (nombre === 'estado') cargarEstado();
     if (nombre === 'logs') cargarLogs();
     if (nombre === 'actualizaciones') cargarAct();
+    if (nombre === 'bienvenida') { pintarAvisosBienvenida(); pintarVistaBienvenida(); }
+    if (nombre === 'roles') { pintarAvisosRoles(); cargarServidor().then(renderRoles); }
     programarLogs();
     programarAct();
   }
@@ -110,6 +112,10 @@
     pastilla.textContent = conectado ? 'Bot conectado' : (activo ? 'Bot sin respuesta' : 'Bot detenido');
     pastilla.className = `pastilla ${conectado ? 'ok' : 'mal'}`;
 
+    estadoBot = e.bot;
+    pintarAvisosBienvenida();
+    pintarAvisosRoles();
+    pintarVistaBienvenida();
     const t = $('#tarjetas');
     t.replaceChildren();
     t.append(tarjeta('Servicio', activo ? 'Activo' : e.servicio.estado, e.servicio.desde ? `desde ${e.servicio.desde}` : '', activo ? 'ok' : 'mal'));
@@ -247,14 +253,23 @@
     }
   }
 
-  document.querySelectorAll('[data-guardar]').forEach((b) => b.addEventListener('click', async () => {
+  /** Lee todas las pestañas y guarda la configuración completa. */
+  async function guardarTodo() {
     leerAvisos();
+    leerBienvenida();
+    leerRoles();
+    const r = await api('PUT', '/api/config', cfg);
+    cfg = r.config;
+    llenarAvisos();
+    llenarBienvenida();
+    renderRoles();
+    renderMensajes();
+  }
+
+  document.querySelectorAll('[data-guardar]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
     try {
-      const r = await api('PUT', '/api/config', cfg);
-      cfg = r.config;
-      llenarAvisos();
-      renderMensajes();
+      await guardarTodo();
       aviso('Cambios guardados. El bot los aplica solo en unos segundos.');
     } catch (err) {
       aviso(err.message, 'mal');
@@ -313,6 +328,281 @@
   $('#btn-logs').addEventListener('click', cargarLogs);
   $('#l-lineas').addEventListener('change', cargarLogs);
   $('#l-auto').addEventListener('change', programarLogs);
+
+  // ── Bienvenida por privado ─────────────────────────────────────
+  let estadoBot = null;
+  let servidor = null;
+  let versionImagen = Date.now();
+  let avisosPublicacion = [];
+
+  function nombreServidor() { return (estadoBot && estadoBot.servidor && estadoBot.servidor.nombre) || 'Tu servidor'; }
+
+  function llenarBienvenida() {
+    const b = cfg.bienvenida;
+    $('#bv-activo').checked = b.activo;
+    $('#bv-titulo').value = b.titulo;
+    $('#bv-descripcion').value = b.descripcion;
+    $('#bv-pie').value = b.pie;
+    $('#bv-color').value = b.color;
+    $('#bv-quitar').hidden = !b.imagen;
+    pintarVistaBienvenida();
+  }
+
+  function leerBienvenida() {
+    const b = cfg.bienvenida;
+    b.activo = $('#bv-activo').checked;
+    b.titulo = $('#bv-titulo').value;
+    b.descripcion = $('#bv-descripcion').value;
+    b.pie = $('#bv-pie').value;
+    b.color = $('#bv-color').value;
+  }
+
+  function pintarVistaBienvenida() {
+    if (!cfg) return;
+    leerBienvenida();
+    const b = cfg.bienvenida;
+    const v = {
+      usuario: 'Ana', mencion: '@Ana', servidor: nombreServidor(),
+      miembros: (estadoBot && estadoBot.servidor && estadoBot.servidor.miembros) || 128,
+    };
+    const caja = $('#bv-vista');
+    caja.style.borderLeftColor = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '';
+    caja.replaceChildren(
+      el('div', { class: 'vt' }, sustituir(b.titulo, v)),
+      el('div', {}, conNegrita(sustituir(b.descripcion, v))),
+    );
+    if (b.imagen) caja.append(el('img', { src: `/api/bienvenida/imagen?v=${versionImagen}`, alt: 'Imagen de la bienvenida' }));
+    if (b.pie) caja.append(el('div', { class: 'vp' }, sustituir(b.pie, v)));
+    $('#bv-quitar').hidden = !b.imagen;
+  }
+
+  ['#bv-activo', '#bv-titulo', '#bv-descripcion', '#bv-pie', '#bv-color'].forEach((sel) => {
+    $(sel).addEventListener('input', pintarVistaBienvenida);
+  });
+
+  function pintarAvisosBienvenida() {
+    const caja = $('#bv-avisos');
+    caja.replaceChildren();
+    if (!estadoBot) {
+      caja.append(avisoAct('El bot no responde ahora: puedes editar el mensaje, pero no enviar pruebas.', 'mal'));
+      return;
+    }
+    if (estadoBot.miembrosIntent === false) {
+      caja.append(avisoAct('El bot no puede ver a quienes entran al servidor porque falta activar «Server Members Intent». Entra a discord.com/developers/applications → tu aplicación → Bot → Privileged Gateway Intents, activa «Server Members Intent», guarda y reinicia el bot desde la pestaña Estado.', 'mal'));
+    }
+    const u = estadoBot.bienvenida && estadoBot.bienvenida.ultimo;
+    if (u) {
+      caja.append(avisoAct(u.ok
+        ? `Último mensaje de bienvenida enviado a ${u.usuario} ${relativo(u.en, Date.now())}.`
+        : `El último envío falló (${u.usuario}): ${u.error}.`, u.ok ? '' : 'mal'));
+    }
+  }
+
+  $('#bv-restaurar').addEventListener('click', () => {
+    const { activo, imagen } = cfg.bienvenida;
+    cfg.bienvenida = { ...JSON.parse(JSON.stringify(porDefecto.bienvenida)), activo, imagen };
+    llenarBienvenida();
+    aviso('Saludo original restaurado (falta guardar)');
+  });
+
+  $('#bv-subir').addEventListener('click', async (ev) => {
+    const archivo = $('#bv-archivo').files[0];
+    if (!archivo) return aviso('Primero elige una imagen', 'mal');
+    if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(archivo.type)) return aviso('Solo se admiten imágenes PNG, JPG, GIF o WebP', 'mal');
+    if (archivo.size > 8 * 1024 * 1024) return aviso('La imagen pesa más de 8 MB', 'mal');
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/bienvenida/imagen', { method: 'POST', headers: { 'Content-Type': archivo.type, 'X-Panel': '1' }, body: archivo });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.errores ? j.errores.join('\n') : (j.error || `Error ${r.status}`));
+      cfg.bienvenida.imagen = j.imagen;
+      versionImagen = Date.now();
+      $('#bv-archivo').value = '';
+      pintarVistaBienvenida();
+      aviso('Imagen subida');
+    } catch (err) {
+      aviso(err.message, 'mal');
+    } finally {
+      b.disabled = false;
+    }
+  });
+
+  $('#bv-quitar').addEventListener('click', async () => {
+    if (!confirm('¿Quitar la imagen del mensaje de bienvenida?')) return;
+    try {
+      await api('POST', '/api/bienvenida/imagen/quitar', {});
+      cfg.bienvenida.imagen = '';
+      pintarVistaBienvenida();
+      aviso('Imagen quitada');
+    } catch (err) {
+      aviso(err.message, 'mal');
+    }
+  });
+
+  try { $('#bv-usuario').value = localStorage.getItem('bv-usuario') || ''; } catch { /* sin almacenamiento */ }
+  $('#bv-probar').addEventListener('click', async (ev) => {
+    const usuarioId = $('#bv-usuario').value.trim();
+    if (!/^\d{15,25}$/.test(usuarioId)) return aviso('Escribe el ID numérico de tu usuario de Discord', 'mal');
+    try { localStorage.setItem('bv-usuario', usuarioId); } catch { /* sin almacenamiento */ }
+    // La prueba usa el mensaje guardado: se guarda primero lo que estás editando
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      await guardarTodo();
+      await api('POST', '/api/bienvenida/prueba', { usuarioId });
+      aviso('Prueba enviada: revisa tus mensajes privados de Discord');
+    } catch (err) {
+      aviso(err.message, 'mal');
+    } finally {
+      b.disabled = false;
+    }
+  });
+
+  // ── Roles por reacción ─────────────────────────────────────────
+  async function cargarServidor() {
+    try { servidor = await api('GET', '/api/servidor'); } catch { servidor = null; }
+  }
+
+  /** Lista desplegable con los roles o canales del servidor; si el bot no responde, un campo para el ID. */
+  function campoServidor(tipo, valor, alCambiar) {
+    const lista = servidor ? (tipo === 'rol' ? servidor.roles : servidor.canales) : null;
+    if (!lista) {
+      const i = el('input', { inputmode: 'numeric', autocomplete: 'off', placeholder: tipo === 'rol' ? 'ID del rol' : 'ID del canal' });
+      i.value = valor || '';
+      i.addEventListener('input', () => alCambiar(i.value.trim()));
+      return i;
+    }
+    const sel = el('select');
+    sel.append(el('option', { value: '' }, tipo === 'rol' ? 'Elige un rol…' : 'Elige un canal…'));
+    for (const o of lista) {
+      sel.append(el('option', { value: o.id }, tipo === 'rol' ? `${o.nombre}${o.editable ? '' : '  ⚠ por encima del bot'}` : `#${o.nombre}`));
+    }
+    if (valor && !lista.some((o) => o.id === valor)) sel.append(el('option', { value: valor }, `ID ${valor} (no está en la lista)`));
+    sel.value = valor || '';
+    sel.addEventListener('change', () => alCambiar(sel.value));
+    return sel;
+  }
+
+  function leerRoles() {
+    cfg.rolesReaccion.activo = $('#rl-activo').checked;
+    cfg.rolesReaccion.quitarAlRetirar = $('#rl-quitar').checked;
+  }
+
+  function pintarAvisosRoles() {
+    const caja = $('#rl-avisos');
+    caja.replaceChildren();
+    if (!estadoBot) caja.append(avisoAct('El bot no responde ahora: puedes editar, pero no publicar.', 'mal'));
+    if (servidor && servidor.puedeGestionarRoles === false) caja.append(avisoAct('Al bot le falta el permiso «Gestionar roles»: no podrá entregar roles. Dáselo en Ajustes del servidor → Roles.', 'mal'));
+    for (const a of avisosPublicacion) caja.append(avisoAct(a, 'mal'));
+    const ev = $('#rl-eventos');
+    ev.replaceChildren();
+    const lista = (estadoBot && estadoBot.rolesReaccion && estadoBot.rolesReaccion.eventos) || [];
+    if (!lista.length) ev.append(el('li', {}, 'Sin movimientos desde el último inicio del bot'));
+    for (const x of lista) {
+      const texto = x.ok ? `${x.usuario}: se le ${x.accion === 'dio' ? 'dio' : 'quitó'} el rol «${x.rol}»` : `Falló${x.usuario ? ` (${x.usuario})` : ''}: ${x.error}`;
+      ev.append(el('li', {}, el('span', {}, texto), el('span', { class: 'suave' }, relativo(x.en, Date.now()))));
+    }
+  }
+
+  function panelNuevo() {
+    return {
+      id: `roles-${Date.now().toString(36)}`, canalId: '', mensajeId: '',
+      titulo: '🎭 Elige tus roles', descripcion: 'Reacciona con el emoji de tu rol para recibirlo. Si quitas la reacción, se te quita el rol.',
+      color: '#5865f2', entradas: [{ emoji: '', rolId: '' }],
+    };
+  }
+
+  function tarjetaPanel(p, idx) {
+    const filas = el('div');
+    const pintarFilas = () => {
+      filas.replaceChildren();
+      p.entradas.forEach((en, j) => {
+        const emoji = el('input', { class: 'emoji', autocomplete: 'off', placeholder: '😀', maxlength: '40', 'aria-label': 'Emoji' });
+        emoji.value = en.emoji;
+        emoji.addEventListener('input', () => { en.emoji = emoji.value.trim(); });
+        const rol = campoServidor('rol', en.rolId, (v) => { en.rolId = v; });
+        rol.setAttribute('aria-label', 'Rol que se entrega');
+        const quitar = el('button', { class: 'secundario mini', type: 'button' }, 'Quitar');
+        quitar.addEventListener('click', () => { p.entradas.splice(j, 1); pintarFilas(); });
+        filas.append(el('div', { class: 'entrada' }, emoji, rol, quitar));
+      });
+    };
+    pintarFilas();
+
+    const titulo = el('input', { autocomplete: 'off' }); titulo.value = p.titulo;
+    titulo.addEventListener('input', () => { p.titulo = titulo.value; });
+    const desc = el('textarea', { rows: '3' }); desc.value = p.descripcion;
+    desc.addEventListener('input', () => { p.descripcion = desc.value; });
+    const color = el('input', { type: 'color' }); color.value = p.color;
+    color.addEventListener('input', () => { p.color = color.value; });
+    const canal = campoServidor('canal', p.canalId, (v) => { p.canalId = v; });
+    const msgId = el('input', { inputmode: 'numeric', autocomplete: 'off', placeholder: 'Se llena solo al publicar' }); msgId.value = p.mensajeId;
+    msgId.addEventListener('input', () => { p.mensajeId = msgId.value.trim(); });
+
+    const agregar = el('button', { class: 'secundario mini', type: 'button' }, '+ Agregar emoji');
+    agregar.addEventListener('click', () => {
+      if (p.entradas.length >= 20) return aviso('Máximo 20 emojis por mensaje', 'mal');
+      p.entradas.push({ emoji: '', rolId: '' });
+      pintarFilas();
+    });
+
+    const publicar = el('button', { class: 'primario', type: 'button' }, p.mensajeId ? 'Guardar y actualizar en Discord' : 'Guardar y publicar en Discord');
+    publicar.addEventListener('click', () => publicarPanel(p.id, publicar));
+    const eliminar = el('button', { class: 'peligro', type: 'button' }, 'Eliminar');
+    eliminar.addEventListener('click', () => {
+      if (!confirm('¿Quitar este mensaje de roles de la configuración? El mensaje que ya está en Discord no se borra, pero dejará de dar roles.')) return;
+      cfg.rolesReaccion.paneles.splice(idx, 1);
+      renderRoles();
+      aviso('Quitado (falta guardar)');
+    });
+
+    return el('div', { class: 'bloque' },
+      el('div', { class: 'cabecera' }, el('h3', {}, `Mensaje de roles ${idx + 1}`), p.mensajeId ? el('span', { class: 'estado-msg' }, 'Publicado') : el('span', { class: 'estado-msg' }, 'Aún no publicado')),
+      el('label', {}, 'Canal donde se publica', canal),
+      el('label', {}, 'Título', titulo),
+      el('label', {}, 'Texto (opcional; la lista de emojis y roles se agrega sola, o pon {lista} donde quieras)', desc),
+      el('label', {}, 'Color de la barra', color),
+      el('h3', {}, 'Emojis y roles'),
+      filas,
+      el('div', { class: 'acciones' }, agregar),
+      el('label', {}, 'ID del mensaje (opcional: pon el de un mensaje que ya exista para usarlo en vez de publicar uno nuevo)', msgId),
+      el('div', { class: 'acciones' }, publicar, eliminar),
+    );
+  }
+
+  function renderRoles() {
+    if (!cfg) return;
+    $('#rl-activo').checked = cfg.rolesReaccion.activo;
+    $('#rl-quitar').checked = cfg.rolesReaccion.quitarAlRetirar;
+    const cont = $('#rl-paneles');
+    cont.replaceChildren();
+    if (!cfg.rolesReaccion.paneles.length) cont.append(el('p', { class: 'nota' }, 'Todavía no hay mensajes de roles. Agrega uno con el botón de abajo.'));
+    cfg.rolesReaccion.paneles.forEach((p, i) => cont.append(tarjetaPanel(p, i)));
+  }
+
+  $('#rl-agregar').addEventListener('click', () => {
+    if (cfg.rolesReaccion.paneles.length >= 10) return aviso('Máximo 10 mensajes de roles', 'mal');
+    cfg.rolesReaccion.paneles.push(panelNuevo());
+    renderRoles();
+  });
+
+  async function publicarPanel(id, boton) {
+    boton.disabled = true;
+    try {
+      await guardarTodo();
+      const r = await api('POST', '/api/roles/publicar', { id });
+      if (r.config) cfg.rolesReaccion.paneles = r.config.rolesReaccion.paneles;
+      avisosPublicacion = [...(r.avisos || []), ...(r.errores || []).map((x) => `No se pudo poner la reacción ${x}`)];
+      pintarAvisosRoles();
+      renderRoles();
+      aviso(avisosPublicacion.length ? 'Publicado, pero hay avisos arriba' : 'Mensaje publicado en Discord');
+    } catch (err) {
+      aviso(err.message, 'mal');
+    } finally {
+      boton.disabled = false;
+    }
+  }
 
   // ── Actualizaciones ────────────────────────────────────────────
   let actEstado = null;
@@ -476,6 +766,9 @@
       dias = r.dias;
       llenarAvisos();
       renderMensajes();
+      llenarBienvenida();
+      cargarServidor().then(renderRoles);
+      renderRoles();
       ajustarEnviar();
     } catch (err) {
       aviso(`No se pudo cargar la configuración: ${err.message}`, 'mal');

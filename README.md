@@ -13,9 +13,9 @@ Bot de Discord para el gremio de Black Desert Online, con un panel web para admi
 | Carpeta o archivo | Para qué sirve |
 | --- | --- |
 | `server.js` | El bot: conexión a Discord y comandos |
-| `lib/` | Horarios, configuración, mensajes, programador de avisos, API interna del bot y actualizador |
+| `lib/` | Horarios, configuración, mensajes, programador de avisos, bienvenida, roles por reacción, API interna del bot y actualizador |
 | `panel/` | El panel web (servidor Express y pantalla) |
-| `data/` | Configuración (`config.json`) y avisos ya enviados (`estado.json`). No se sube a GitHub |
+| `data/` | Configuración (`config.json`), avisos ya enviados (`estado.json`) e imagen de bienvenida. No se sube a GitHub |
 | `test/` | Pruebas automáticas (`npm test`) |
 | `instalar-panel.sh` | Instala el panel como servicio en Debian o Raspberry Pi |
 
@@ -37,6 +37,27 @@ Luego se abre `http://IP-DE-LA-MAQUINA:8080`.
 - Para reiniciar el bot usa una única regla de `sudo` (solo `systemctl restart` del servicio del bot), que crea el instalador.
 - Sin contraseña, cualquier equipo de la red local puede usarlo. Para protegerlo, agrega `PANEL_PASSWORD=tu_clave` al `.env` y reinicia el servicio del panel.
 - Los cambios de configuración se aplican solos en unos segundos, sin reiniciar el bot.
+
+## Bienvenida por privado
+
+Cuando alguien entra al servidor, el bot le manda un mensaje privado con el nombre del servidor y un saludo (editable). Se configura en la pestaña **Bienvenida**:
+
+- Se puede **activar y desactivar** (viene desactivada hasta que la actives).
+- Variables en el texto: `{usuario}`, `{mencion}`, `{servidor}`, `{miembros}`.
+- Se puede **subir una imagen** (PNG, JPG, GIF o WebP, hasta 8 MB) que se muestra al final del mensaje. El tipo se comprueba por el contenido del archivo.
+- Hay vista previa y un botón para enviarte una **prueba** por privado.
+- Si la persona tiene los mensajes privados cerrados, no se puede enviar: queda anotado en el panel y no afecta a nada más.
+- Requiere activar **Server Members Intent** en el [Developer Portal](https://discord.com/developers/applications) (tu aplicación → Bot → Privileged Gateway Intents). Si no está activado, el bot arranca igual, sin bienvenida, y el panel lo avisa.
+
+## Roles por reacción
+
+En la pestaña **Roles** se arman mensajes que el bot publica en un canal: quien reacciona con un emoji recibe el rol asignado, y al quitar la reacción se le quita (opción desactivable).
+
+- Los canales y roles se eligen de listas con los datos reales del servidor. Los roles que el bot no puede entregar (por estar por encima del suyo) aparecen marcados.
+- «Guardar y publicar en Discord» crea el mensaje, le pone las reacciones y guarda su ID. Si ya existe, lo actualiza. También se puede usar un mensaje existente pegando su ID (en ese caso el bot solo agrega las reacciones).
+- Emojis normales o personalizados del servidor. Hasta 10 mensajes y 20 emojis por mensaje.
+- Sigue funcionando tras reiniciar el bot, incluso en mensajes antiguos.
+- Permisos del bot: **Gestionar roles**, **Añadir reacciones**, **Insertar enlaces**, **Adjuntar archivos** y **Leer el historial de mensajes**. Su rol debe estar por encima de los roles que entrega.
 
 ## Actualizaciones desde el panel
 

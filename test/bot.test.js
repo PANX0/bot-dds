@@ -46,7 +46,8 @@ class ClienteFalso extends EventEmitter {
 const discordFalso = {
   Client: ClienteFalso,
   EmbedBuilder: EmbedFalso,
-  Events: { ClientReady: 'clientReady' },
+  Events: { ClientReady: 'clientReady', GuildMemberAdd: 'guildMemberAdd', MessageReactionAdd: 'messageReactionAdd', MessageReactionRemove: 'messageReactionRemove' },
+  Partials: new Proxy({}, { get: (_, k) => String(k) }),
   GatewayIntentBits: new Proxy({}, { get: (_, k) => String(k) }),
 };
 const cargarOriginal = Module._load;
@@ -100,7 +101,7 @@ async function comando(texto, esBot = false) {
 
 test('arranca con los intents necesarios y queda conectado', () => {
   assert.equal(instancias.length, 1);
-  assert.deepEqual(instancias[0].opciones.intents, ['Guilds', 'GuildMessages', 'MessageContent']);
+  assert.deepEqual(instancias[0].opciones.intents, ['Guilds', 'GuildMessages', 'MessageContent', 'GuildMessageReactions', 'GuildMembers']);
   assert.equal(cliente.isReady(), true);
 });
 
@@ -175,4 +176,30 @@ test('comando !test y mensajes de otros bots se ignoran', async () => {
   assert.match((await comando('!test'))[0], /funcionando/);
   assert.equal((await comando('!ping', true)).length, 0);
   assert.equal((await comando('hola')).length, 0);
+});
+
+
+test('eventos: miembro nuevo recibe la bienvenida y las reacciones dan roles (segun la configuracion)', async () => {
+  const cfgPath = path.join(process.env.DATA_DIR, 'config.json');
+  const base = require('../lib/config').validar({
+    bienvenida: { activo: true },
+    rolesReaccion: { paneles: [{ id: 'roles', canalId: '1570192447605047367', mensajeId: '1111111111111111111', titulo: 'Roles', color: '#5865f2', entradas: [{ emoji: '⚔️', rolId: '890402384923197461' }] }] },
+  }).config;
+  fs.writeFileSync(cfgPath, JSON.stringify(base));
+
+  const privados = [];
+  await cliente.emit('guildMemberAdd', { id: '222222222222222222', displayName: 'Ana', user: { bot: false, username: 'ana' }, guild: { name: 'Gremio', memberCount: 3 }, send: async (p) => { privados.push(p); } });
+  await esperar(30);
+  assert.equal(privados.length, 1);
+  assert.match(privados[0].embeds[0].title, /Gremio/);
+
+  const llamadas = [];
+  const rol = { id: '890402384923197461', name: 'Guerrero' };
+  const guild = { members: { fetch: async () => ({ displayName: 'Ana', roles: { add: async (r) => llamadas.push(['add', r.name]), remove: async (r) => llamadas.push(['remove', r.name]) } }) }, roles: { cache: new Map([[rol.id, rol]]) } };
+  const reaccion = { partial: false, emoji: { id: null, name: '⚔️' }, message: { id: '1111111111111111111', partial: false, guild } };
+  const usuario = { id: '222222222222222222', username: 'ana', bot: false };
+  await cliente.emit('messageReactionAdd', reaccion, usuario);
+  await cliente.emit('messageReactionRemove', reaccion, usuario);
+  await esperar(30);
+  assert.deepEqual(llamadas, [['add', 'Guerrero'], ['remove', 'Guerrero']]);
 });

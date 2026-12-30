@@ -1,20 +1,38 @@
 require('dotenv').config();
-const { Client, GatewayIntentBits, EmbedBuilder, Events } = require('discord.js');
+const path = require('node:path');
+const { Client, GatewayIntentBits, Partials, EmbedBuilder, Events } = require('discord.js');
 
 const config = require('./lib/config');
 const { DIAS, proximaOcurrencia, segundos } = require('./lib/tiempo');
 const { crearProgramador } = require('./lib/programador');
 const { iniciarApiInterna } = require('./lib/api-interna');
+const { crearBienvenida } = require('./lib/bienvenida');
+const { crearRolesReaccion } = require('./lib/roles-reaccion');
 const { version } = require('./package.json');
 
 // ── Cliente Discord ──────────────────────────────────────────────
-const client = new Client({
-  intents: [
+// "Server Members Intent" es un permiso especial que se activa a mano en el Developer Portal.
+// Se pide para saber cuándo entra alguien (bienvenida). Si no está activado, Discord rechaza el
+// inicio de sesión: en ese caso el bot arranca igual, sin bienvenida, y lo avisa en el registro y en el panel.
+let miembrosIntent = true;
+let client = null;
+
+function crearCliente(conMiembros) {
+  const intents = [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
-  ],
-});
+    GatewayIntentBits.GuildMessageReactions,
+  ];
+  if (conMiembros) intents.push(GatewayIntentBits.GuildMembers);
+  // Los "partials" permiten recibir reacciones en mensajes que el bot no tenía en memoria (por ejemplo tras reiniciar)
+  const c = new Client({
+    intents,
+    partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User, Partials.GuildMember],
+  });
+  registrarEventos(c);
+  return c;
+}
 
 /** Manda un mensaje al canal configurado en el panel. */
 async function enviarAlCanal(payload, cfg) {
@@ -33,31 +51,39 @@ const programador = crearProgramador({
   },
 });
 
+const bienvenida = crearBienvenida({ getConfig: config.cargar, dataDir: path.dirname(config.ARCHIVO()) });
+const rolesReaccion = crearRolesReaccion({ getConfig: config.cargar });
+
 // API que usa el panel (solo accesible desde esta misma máquina)
 iniciarApiInterna({
-  client,
+  getClient: () => client,
   programador,
   puerto: Number(process.env.BOT_API_PORT || 3001),
   version,
+  bienvenida,
+  rolesReaccion,
+  getConfig: config.cargar,
+  miembrosIntent: () => miembrosIntent,
 });
 
 // ── Eventos del bot ──────────────────────────────────────────────
-client.once(Events.ClientReady, () => {
-  console.log(`✅ Bot conectado como ${client.user.tag}`);
-  client.user.setPresence({
+function registrarEventos(c) {
+c.once(Events.ClientReady, () => {
+  console.log(`✅ Bot conectado como ${c.user.tag}`);
+  c.user.setPresence({
     status: 'online',
     activities: [{ name: 'Black Desert Online', type: 0 }],
   });
   programador.iniciar();
 });
 
-client.on('messageCreate', async (message) => {
+c.on('messageCreate', async (message) => {
   if (message.author.bot) return;
   const texto = message.content.toLowerCase();
 
   // ── !ping ────────────────────────────────────────────────────
   if (texto === '!ping') {
-    const ping = Math.round(client.ws.ping);
+    const ping = Math.round(c.ws.ping);
     await message.reply(`🏓 \`${ping}ms\` desde BDO.`);
     return;
   }
@@ -96,5 +122,37 @@ client.on('messageCreate', async (message) => {
   }
 });
 
+c.on(Events.GuildMemberAdd, (member) => {
+  bienvenida.alEntrar(member).catch((err) => console.error('Bienvenida:', err.message));
+});
+c.on(Events.MessageReactionAdd, (reaction, user) => {
+  rolesReaccion.manejar(reaction, user, true).catch((err) => console.error('Roles por reacción:', err.message));
+});
+c.on(Events.MessageReactionRemove, (reaction, user) => {
+  rolesReaccion.manejar(reaction, user, false).catch((err) => console.error('Roles por reacción:', err.message));
+});
+}
+
 // ── Login ────────────────────────────────────────────────────────
-client.login(process.env.TOKEN);
+const esIntentNoPermitido = (err) =>
+  Boolean(err) && (err.code === 'DisallowedIntents' || /disallowed intents|privileged intent/i.test(err.message || ''));
+
+async function iniciarSesion() {
+  client = crearCliente(true);
+  try {
+    await client.login(process.env.TOKEN);
+  } catch (err) {
+    if (!esIntentNoPermitido(err)) throw err;
+    console.error('⚠️ Falta activar "Server Members Intent" en https://discord.com/developers/applications → tu app → Bot → Privileged Gateway Intents.');
+    console.error('   Mientras tanto el bot funciona sin el mensaje de bienvenida.');
+    miembrosIntent = false;
+    try { client.destroy(); } catch { /* ya estaba cerrado */ }
+    client = crearCliente(false);
+    await client.login(process.env.TOKEN);
+  }
+}
+
+iniciarSesion().catch((err) => {
+  console.error('No se pudo iniciar sesión en Discord:', err);
+  process.exit(1);
+});
